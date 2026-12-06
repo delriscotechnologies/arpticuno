@@ -45,9 +45,23 @@ Output defaults to a table. Use `--format json` or `--format csv` and optionally
 
 ## Output
 
-Synthetic example for `scan 192.168.1.0/24 --ports 22,80,443 --no-banner`:
+Terminal output of `scan 192.168.1.0/24 --ports 22,80,443` (synthetic addresses):
 
 ```text
+      db                           mm     db
+     ;MM:                          MM
+    ,V^MM.    `7Mb,od8 `7MMpdMAo.mmMMmm `7MM  ,p6"bo `7MM  `7MM  `7MMpMMMb.  ,pW"Wq.
+   ,M  `MM      MM' "'   MM   `Wb  MM     MM 6M'  OO   MM    MM    MM    MM 6W'   `Wb
+   AbmmmqMA     MM       MM    M8  MM     MM 8M        MM    MM    MM    MM 8M     M8
+  A'     VML    MM       MM   ,AP  MM     MM YM.    ,  MM    MM    MM    MM YA.   ,A9
+.AMA.   .AMMA..JMML.     MMbmmd'   `Mbmo.JMML.YMbmd'   `Mbod"YML..JMML  JMML.`Ybmd9'
+                         MM
+                       .JMML.
+
+                             +--------------------------+
+                             |  Del Risco Technologies  |
+                             +--------------------------+
+
 Results: Target(s): 192.168.1.0/24 | Resolved hosts: 2 | TCP probes: 6 | Open TCP ports: 3
 Status: completed
 
