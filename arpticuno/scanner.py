@@ -57,7 +57,11 @@ def _targets(text: str) -> list[ipaddress.IPv4Network]:
         try:
             network = ipaddress.ip_network(part if "/" in part else f"{part}/32", strict=True)
         except ValueError as exc:
-            raise ValueError(f"Invalid IPv4 target: {part}") from exc
+            try:
+                suggestion = ipaddress.ip_network(part, strict=False)
+            except ValueError:
+                raise ValueError(f"Invalid IPv4 target: {part}") from exc
+            raise ValueError(f"Invalid IPv4 target: {part} has host bits set; use {suggestion}") from exc
         if not isinstance(network, ipaddress.IPv4Network) or not any(network.subnet_of(local) for local in LOCAL_RANGES):
             raise ValueError("Discovery is limited to RFC1918/link-local IPv4 ranges")
         networks.append(network)
@@ -82,7 +86,8 @@ def discover(target: str, iface: str | None, retries: int) -> list[Host]:
     if isinstance(retries, bool) or not isinstance(retries, int) or not 0 <= retries <= MAX_ARP_RETRIES:
         raise ValueError(f"Retries must be an integer between 0 and {MAX_ARP_RETRIES}")
     networks = _targets(target)
-    calls = sum(network.num_addresses for network in networks) * (retries + 1)
+    addresses = [str(address) for network in networks for address in (network if network.prefixlen > 30 else network.hosts())]
+    calls = len(addresses) * (retries + 1)
     if calls > MAX_SENDARP_CALLS:
         raise ValueError(f"Discovery could make up to {calls:,} SendARP calls; the limit is {MAX_SENDARP_CALLS:,}")
     source_ip = None if iface is None else _local_host(iface)
@@ -94,13 +99,16 @@ def discover(target: str, iface: str | None, retries: int) -> list[Host]:
     send = library.SendARP
     send.argtypes = (wintypes.ULONG, wintypes.ULONG, ctypes.c_void_p, ctypes.POINTER(wintypes.ULONG))
     send.restype = wintypes.DWORD
-    addresses = [str(address) for network in networks for address in network]
     found = []
     with ThreadPoolExecutor(max_workers=min(MAX_HOSTS, len(addresses))) as pool:
-        for start in range(0, len(addresses), MAX_HOSTS * 2):
-            found += [host for host in pool.map(lambda ip: _arp(send, ip, source, retries), addresses[start:start + MAX_HOSTS * 2]) if host]
-            if len(found) > MAX_HOSTS:
-                raise ValueError(f"Discovery returned more than {MAX_HOSTS} hosts")
+        try:
+            for start in range(0, len(addresses), MAX_HOSTS * 2):
+                found += [host for host in pool.map(lambda ip: _arp(send, ip, source, retries), addresses[start:start + MAX_HOSTS * 2]) if host]
+                if len(found) > MAX_HOSTS:
+                    raise RuntimeError(f"Discovery found more than {MAX_HOSTS} hosts; use a narrower target")
+        except KeyboardInterrupt:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
     return found
 def parse_ports(text: str) -> list[int]:
     if not isinstance(text, str) or not text.strip():
@@ -157,15 +165,19 @@ def scan(hosts: Sequence[str], ports: Sequence[int], timeout: float, workers: in
             except StopIteration:
                 return
             pending[pool.submit(_probe, host, port, timeout, iface)] = index
-        for _ in range(min(total, workers * 2)):
-            submit()
-        while pending:
-            finished, _ = wait(tuple(pending), return_when=FIRST_COMPLETED)
-            for future in finished:
-                index, result = pending.pop(future), future.result()
-                summary = summaries[result.host]
-                summary["total"], summary[result.state] = summary["total"] + 1, summary[result.state] + 1
-                if result.state == "open":
-                    results.append((index, result))
+        try:
+            for _ in range(min(total, workers * 2)):
                 submit()
+            while pending:
+                finished, _ = wait(tuple(pending), return_when=FIRST_COMPLETED)
+                for future in finished:
+                    index, result = pending.pop(future), future.result()
+                    summary = summaries[result.host]
+                    summary["total"], summary[result.state] = summary["total"] + 1, summary[result.state] + 1
+                    if result.state == "open":
+                        results.append((index, result))
+                    submit()
+        except KeyboardInterrupt:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
     return [result for _, result in sorted(results)], summaries

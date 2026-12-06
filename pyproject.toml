@@ -1,14 +1,20 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "arpticuno"
 dynamic = ["version"]
-description = "Windows IPv4 LAN discovery and TCP connect scanning."
+description = "Windows CLI that resolves IPv4 neighbors on private or link-local LANs and checks selected TCP ports."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/delriscotechnologies/arpticuno"
+Issues = "https://github.com/delriscotechnologies/arpticuno/issues"
 
 [project.scripts]
 arpticuno = "arpticuno.cli:main"
