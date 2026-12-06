@@ -77,7 +77,7 @@ def render_table(payload: dict[str, Any]) -> str:
         f"Status: {scan_status(payload)}", "", "Resolved hosts:",
     ]
     if not hosts:
-        lines.append("  No hosts resolved.")
+        lines.append("  No hosts resolved. ARP reaches only the local subnet; routed networks return no hosts.")
     for index, host in enumerate(hosts, 1):
         if index > 1:
             lines.append("")
