@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install and verify CLI
+        shell: bash
+        run: |
+          python -m pip install .
+          arpticuno --version
+          python -m arpticuno --version
+          python - << 'PY'
+          import pathlib, tempfile
+          from arpticuno.cli import _write
+          from arpticuno.reporting import _csv_safe
+          from arpticuno.scanner import _targets, parse_ports, validate_scan_options
+          assert parse_ports("80,443,8000-8001") == [80, 443, 8000, 8001]
+          assert validate_scan_options([80, 80], 0.5, 4, None)[0] == [80]
+          try:
+              _targets("8.8.8.8")
+              raise AssertionError("public IP must be rejected")
+          except ValueError:
+              pass
+          assert _csv_safe("\t=1+1") == "'\t=1+1"
+          with tempfile.TemporaryDirectory() as d:
+              out = pathlib.Path(d) / "report.json"
+              _write(str(out), "{}\n")
+              assert out.read_text(encoding="utf-8") == "{}\n"
+              try:
+                  _write(r"\\127.0.0.1\share\x.json", "{}")
+                  raise AssertionError("UNC path must be rejected")
+              except ValueError:
+                  pass
+          PY

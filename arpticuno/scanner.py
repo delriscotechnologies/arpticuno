@@ -78,6 +78,8 @@ def _arp(send: Callable[..., int], address: str, source: int, retries: int) -> H
         if status or length.value != 6:
             continue
         raw = ctypes.string_at(ctypes.addressof(mac), 6)
+        if raw in (b"\x00" * 6, b"\xff" * 6):
+            continue
         return Host(address, ":".join(f"{byte:02x}" for byte in raw), elapsed)
     return None
 def discover(target: str, iface: str | None, retries: int) -> list[Host]:
@@ -140,15 +142,20 @@ def _probe(host: str, port: int, timeout: float, iface: str | None = None) -> Po
             "unreachable" if code in {errno.EHOSTUNREACH, errno.ENETUNREACH, 10051, 10065} else "error"
         )
     return PortResult(host, port, state, round((perf_counter() - start) * 1000, 2))
-def scan(hosts: Sequence[str], ports: Sequence[int], timeout: float, workers: int, iface: str | None = None) -> tuple[list[PortResult], dict[str, dict[str, int]]]:
-    timeout = _finite(timeout, "TCP connect timeout")
+def validate_scan_options(
+    ports: Sequence[int], timeout: float, workers: int, iface: str | None = None,
+) -> tuple[list[int], float, str | None]:
+    checked_timeout = _finite(timeout, "TCP connect timeout")
     if isinstance(workers, bool) or not isinstance(workers, int) or not 1 <= workers <= MAX_WORKERS:
         raise ValueError(f"Workers must be an integer between 1 and {MAX_WORKERS}")
-    iface = _local_host(iface) if iface is not None else None
-    checked_hosts = list(dict.fromkeys(_local_host(host) for host in hosts))
+    checked_iface = _local_host(iface) if iface is not None else None
     checked_ports = list(dict.fromkeys(ports))
     if any(isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65_535 for port in checked_ports):
         raise ValueError("Ports must be integers between 1 and 65535")
+    return checked_ports, checked_timeout, checked_iface
+def scan(hosts: Sequence[str], ports: Sequence[int], timeout: float, workers: int, iface: str | None = None) -> tuple[list[PortResult], dict[str, dict[str, int]]]:
+    checked_ports, timeout, iface = validate_scan_options(ports, timeout, workers, iface)
+    checked_hosts = list(dict.fromkeys(_local_host(host) for host in hosts))
     total = len(checked_hosts) * len(checked_ports)
     if total > MAX_PROBES:
         raise ValueError(f"Scan would create {total:,} TCP probes; the limit is {MAX_PROBES:,}")

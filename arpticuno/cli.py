@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import stat
 import sys
 from collections.abc import Sequence
 from datetime import datetime, timezone
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from arpticuno import __version__
 from arpticuno.reporting import branding, build_payload, render, scan_status
-from arpticuno.scanner import discover, parse_ports, scan
+from arpticuno.scanner import discover, parse_ports, scan, validate_scan_options
 
 DEFAULT_PORTS, DEFAULT_TIMEOUT, DEFAULT_WORKERS, INCONCLUSIVE_EXIT = range(1, 7001), 0.2, 256, 3
 AUTH_NOTICE = "Use only on systems and networks you own or have explicit permission to test."
@@ -33,18 +34,35 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--fail-on-inconclusive", action="store_true", help=f"Return exit code {INCONCLUSIVE_EXIT} when every TCP probe fails")
     return parser
 def _write(path_text: str, content: str) -> None:
+    if path_text.startswith(("\\\\", "//")):
+        raise ValueError(f"Output path must be a local file: {path_text}")
     path = Path(path_text).expanduser()
-    if path.is_symlink() or path.exists() and not path.is_file():
-        raise ValueError(f"Output path is not a regular file: {path}")
+    abs_path = Path(os.path.abspath(path))
+    for candidate in (abs_path, *abs_path.parents):
+        try:
+            info = os.lstat(candidate)
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode) or (getattr(info, "st_file_attributes", 0) & 0x400):
+            raise ValueError(f"Output path cannot traverse symlinks or junctions: {path}")
+        if candidate == abs_path and not stat.S_ISREG(info.st_mode):
+            raise ValueError(f"Output path is not a regular file: {path}")
     flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
     descriptor = os.open(path, flags, 0o600)
+    try:
+        opened = os.fstat(descriptor)
+        if not stat.S_ISREG(opened.st_mode) or (getattr(opened, "st_file_attributes", 0) & 0x400):
+            raise ValueError(f"Output path is not a regular file: {path}")
+    except BaseException:
+        os.close(descriptor)
+        raise
     with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as stream:
         stream.write(content)
 def main(argv: Sequence[str] | None = None) -> int:
     try:
         args = build_parser().parse_args(argv)
         ports = parse_ports(args.ports) if args.ports is not None else DEFAULT_PORTS
-        scan([], ports, args.connect_timeout, args.workers, args.iface)
+        ports, _, _ = validate_scan_options(ports, args.connect_timeout, args.workers, args.iface)
         started = datetime.now(timezone.utc).isoformat()
         hosts = discover(args.target, args.iface, args.retries)
         open_ports, summaries = scan([host.ip for host in hosts], ports, args.connect_timeout, args.workers, args.iface)
