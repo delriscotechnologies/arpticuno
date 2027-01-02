@@ -23,12 +23,23 @@ jobs:
           arpticuno --version
           python -m arpticuno --version
           python - << 'PY'
-          import pathlib, tempfile
+          import ctypes, pathlib, tempfile
           from arpticuno.cli import _write
           from arpticuno.reporting import _csv_safe
-          from arpticuno.scanner import _targets, parse_ports, validate_scan_options
+          from arpticuno.scanner import _arp, _targets, parse_ports, validate_scan_options
           assert parse_ports("80,443,8000-8001") == [80, 443, 8000, 8001]
           assert validate_scan_options([80, 80], 0.5, 4, None)[0] == [80]
+          def _fake_send(raw):
+              def fn(dst, src, mac_buf, length_ptr):
+                  ctypes.memmove(mac_buf, raw, 6)
+                  length_ptr._obj.value = 6
+                  return 0
+              return fn
+          assert _arp(_fake_send(b"\x00" * 6), "192.168.1.1", 0, 0) is None
+          assert _arp(_fake_send(b"\xff" * 6), "192.168.1.1", 0, 0) is None
+          assert _arp(_fake_send(b"\x01\x00\x5e\x00\x00\x01"), "192.168.1.1", 0, 0) is None
+          unicast = _arp(_fake_send(b"\x02\x00\x00\x00\x00\x01"), "192.168.1.1", 0, 0)
+          assert unicast is not None and unicast.mac == "02:00:00:00:00:01"
           try:
               _targets("8.8.8.8")
               raise AssertionError("public IP must be rejected")

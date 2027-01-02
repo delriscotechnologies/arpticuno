@@ -39,7 +39,7 @@ Arpticuno:
 
 Windows may satisfy a resolution from its local ARP table; otherwise `SendARP` sends an ARP request. Network and broadcast addresses are skipped for prefixes of /30 or wider. `--iface` uses the supplied local IPv4 address as the source for both ARP resolution and TCP connections. TCP sockets bind that source address; Windows routing still selects the outbound route. `--retries` retries only unsuccessful resolutions.
 
-The default TCP selection is ports `1-7000`. With `--fail-on-inconclusive`, the command returns exit code `3` when every TCP probe fails.
+The default TCP selection is ports `1-10000`. With `--fail-on-inconclusive`, the command returns exit code `3` when every TCP probe fails.
 
 Output defaults to a table. Use `--format json` or `--format csv` and optionally `--output report.json` or `--output report.csv`; the output parent directory must exist. Existing regular output files are replaced. JSON reports use `schema_version: 2.0`.
 
@@ -100,7 +100,7 @@ Arpticuno is restricted to Windows, RFC1918 private or IPv4 link-local targets, 
 | TCP connect timeout | 10 seconds |
 | Total TCP probes | 1,000,000 |
 
-TCP timeout, worker count, ports, and source-address syntax are checked before discovery. The TCP probe budget depends on the resolved host count and is checked after discovery, before TCP connections. With the default 7,000 ports, that budget permits at most 142 resolved hosts per scan.
+TCP timeout, worker count, ports, and source-address syntax are checked before discovery. The TCP probe budget depends on the resolved host count and is checked after discovery, before TCP connections. With the default 10,000 ports, that budget permits at most 100 resolved hosts per scan.
 
 The `SendARP` call limit is calculated as `target host addresses × (retries + 1)`. Successful resolutions stop retrying. Finding more than 256 hosts stops the scan with exit code `1`; use a narrower target.
 

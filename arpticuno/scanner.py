@@ -78,7 +78,7 @@ def _arp(send: Callable[..., int], address: str, source: int, retries: int) -> H
         if status or length.value != 6:
             continue
         raw = ctypes.string_at(ctypes.addressof(mac), 6)
-        if raw in (b"\x00" * 6, b"\xff" * 6):
+        if raw == b"\x00" * 6 or (raw[0] & 1):
             continue
         return Host(address, ":".join(f"{byte:02x}" for byte in raw), elapsed)
     return None
